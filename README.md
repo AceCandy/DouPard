@@ -8,6 +8,7 @@
 
 *告别笨重的网页套壳客户端 — 在任意桌面应用中划选即问，原生深色毛玻璃流式小窗 + 豆包原版自然语音朗读*
 
+[![Release](https://img.shields.io/github/v/release/AceCandy/DouPard?label=Download&color=2962FF)](https://github.com/AceCandy/DouPard/releases/latest)
 [![Platform](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/AceCandy/DouPard)
 [![Arch](https://img.shields.io/badge/Apple%20Silicon-arm64-2962FF)](https://github.com/AceCandy/DouPard)
 [![Swift](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](https://swift.org)
@@ -65,14 +66,21 @@
 
 ---
 
-## 快速构建与安装
+## 下载与安装
 
-### 环境要求
-- macOS 14.0 (Sonoma) 及以上
-- Apple Silicon (`arm64`)
-- Xcode Command Line Tools (`xcode-select --install`)
+### 方式一：直接下载（推荐）
 
-### 一键编译与安装
+前往 [GitHub Releases](https://github.com/AceCandy/DouPard/releases/latest) 下载最新的 `DouPard.zip`，解压后将 `DouPard.app` 拖入「应用程序（`/Applications`）」即可运行。
+
+> **首次打开提示“无法验证开发者 / 已损坏”？**  
+> 本项目为免费开源软件，采用本地自签名（Ad-hoc）而非 Apple 付费开发者证书。在终端执行以下命令移除下载隔离属性即可正常打开：
+> ```bash
+> xattr -cr /Applications/DouPard.app
+> ```
+
+### 方式二：从源码编译
+
+环境要求：macOS 14.0 (Sonoma) 及以上、Apple Silicon (`arm64`)、Xcode Command Line Tools (`xcode-select --install`)。
 
 ```bash
 git clone https://github.com/AceCandy/DouPard.git
@@ -149,3 +157,4 @@ DouPard/
 - 本项目仅供个人学习 macOS AppKit / SwiftUI 桌面开发与跨进程交互技术研究，与字节跳动 / 豆包官方无任何隶属关系。
 - 所有账号会话均仅保存在本机 macOS 系统沙箱容器内，不经过任何第三方中转服务器。
 - 本项目基于 [MIT License](LICENSE) 开源。
+- 感谢 [LINUX DO](https://linux.do/) 社区提供的技术交流环境。
