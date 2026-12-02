@@ -25,12 +25,17 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 /// - 完整对齐豆包官方「AI 划词」能力：工具栏实时模拟预览、直观/极简外观、前4项展示与排序、自定义技能、禁用应用列表
 struct SettingsView: View {
     @ObservedObject var model: AppModel
-    @State private var selectedTab: SettingsTab = .selection
+    @State private var selectedTab: SettingsTab
     @State private var editingSkill: SelectionSkill? = nil
     @State private var showAddSkillSheet: Bool = false
     @State private var showOCRDrawer: Bool = false
     @State private var showLogsDrawer: Bool = false
     @State private var draggingSkillId: String? = nil
+
+    init(model: AppModel, initialTab: SettingsTab = .selection) {
+        self.model = model
+        _selectedTab = State(initialValue: initialTab)
+    }
 
     private let surface = Color.primary.opacity(0.036)
     private let surfaceRaised = Color(nsColor: .windowBackgroundColor)

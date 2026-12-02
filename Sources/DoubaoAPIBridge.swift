@@ -858,7 +858,7 @@ final class DoubaoAPIBridge: NSObject, WKNavigationDelegate, WKScriptMessageHand
         var creditText = "—"
         if let creditInfo = data["credit_info"] as? [String: Any] {
             if let total = creditInfo["total_credit"] ?? creditInfo["remain_credit"] ?? creditInfo["credit_num"] ?? creditInfo["available_credit"] {
-                creditText = "\(total) 额度"
+                creditText = "\(total)"
             }
         }
 
