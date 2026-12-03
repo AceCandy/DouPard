@@ -846,9 +846,12 @@ final class DoubaoAPIBridge: NSObject, WKNavigationDelegate, WKScriptMessageHand
         }
     }
 
-    // MARK: - 3. 每日签到与额度查询
+    private static let doubaoPCQuery = "aid=582478&device_platform=web&language=zh&pc_version=2.38.20&pkg_type=release_version&real_aid=582478&region=CN&samantha_web=1&sys_region=CN&use-olympus-account=1&version_code=20800"
+    private static let doubaoWebQuery = "aid=497858&device_platform=web&language=zh&pc_version=2.38.20&pkg_type=release_version&real_aid=497858&region=CN&samantha_web=1&sys_region=CN&use-olympus-account=1&version_code=20800"
+
+    // MARK: - 3. 每日签到与额度查询（对齐豆包桌面端 doubao_pc aid=582478 协议）
     func fetchCreditSummary() async -> (creditText: String, checkedIn: Bool?) {
-        let creditURL = "https://www.doubao.com/commerce/benefit_supply/credit/get_credit_num_optional_tasks?aid=497858&device_platform=web&language=zh"
+        let creditURL = "https://www.doubao.com/commerce/benefit_supply/credit/get_credit_num_optional_tasks?\(Self.doubaoPCQuery)"
         guard let res = await callFetchJSON(url: creditURL, method: "POST", body: ["need_tasks": true]),
               let json = res["json"] as? [String: Any],
               let data = json["data"] as? [String: Any] else {
@@ -876,69 +879,126 @@ final class DoubaoAPIBridge: NSObject, WKNavigationDelegate, WKScriptMessageHand
         return (creditText, checkedIn)
     }
 
-    func performDailyCheckIn() async -> DoubaoCheckInResult {
-        let commonQuery = "aid=497858&device_platform=web&language=zh&version_code=20800"
-        let checkInURL = "https://www.doubao.com/alice/ug/campaign/landing/checkin?\(commonQuery)"
+    private func discoverCampaignGroupCode() async -> (groupCode: String, alreadyCheckedIn: Bool) {
+        var groupCode = ""
+        var alreadyDone = false
 
-        // 1. 尝试调用官方每日签到接口 /alice/ug/campaign/landing/checkin
-        let scenes = ["pc_landing", "pc_sidebar", "desktop", ""]
-        var lastMsg = ""
-        for scene in scenes {
-            let body: [String: Any] = [
-                "scene": scene,
-                "biz_params": [String: Any]()
+        let launchURL = "https://www.doubao.com/alice/user/launch?\(Self.doubaoPCQuery)"
+        if let res = await callFetchJSON(url: launchURL, method: "POST", body: [:]),
+           let json = res["json"] as? [String: Any],
+           let data = json["data"] as? [String: Any] {
+            let basic = data["basic"] as? [String: Any]
+            let containers: [[String: Any]?] = [
+                basic?["ug_campaign_info"] as? [String: Any],
+                data["ug_campaign_info"] as? [String: Any],
+                basic?["activity_entry"] as? [String: Any],
+                data["activity_entry"] as? [String: Any]
             ]
-            guard let res = await callFetchJSON(url: checkInURL, method: "POST", body: body),
-                  let json = res["json"] as? [String: Any] else {
-                continue
-            }
-
-            let code = (json["code"] as? Int) ?? (json["status_code"] as? Int) ?? -1
-            let msg = (json["msg"] as? String) ?? (json["message"] as? String) ?? ""
-            lastMsg = msg
-
-            if code == 710012001 || msg.contains("登录") {
-                return DoubaoCheckInResult(success: false, alreadyCheckedIn: false, message: "请先登录豆包账号", rewardText: nil)
-            }
-
-            if code == 0 {
-                let data = json["data"] as? [String: Any]
-                let amount = data?["reward_amount"] ?? data?["amount"] ?? data?["credit"]
-                let rewardStr = amount.map { "+\($0) 额度" }
-                return DoubaoCheckInResult(
-                    success: true,
-                    alreadyCheckedIn: false,
-                    message: rewardStr != nil ? "签到成功，获得 \(rewardStr!)" : "今日签到成功 ✓",
-                    rewardText: rewardStr
-                )
-            }
-
-            if msg.contains("已签到") || msg.contains("重复") || msg.contains("already") {
-                return DoubaoCheckInResult(
-                    success: true,
-                    alreadyCheckedIn: true,
-                    message: "今日已完成签到 ✓",
-                    rewardText: nil
-                )
+            for c in containers {
+                if let code = (c?["campaign_group_code"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
+                    groupCode = code
+                    break
+                }
             }
         }
 
-        // 2. 补充检查活动任务列表 /alice/ug/campaign/list/ 并尝试领取可领签到奖励
-        let listURL = "https://www.doubao.com/alice/ug/campaign/list/?\(commonQuery)"
-        if let listRes = await callFetchJSON(url: listURL, method: "POST", body: ["scene": "pc_sidebar"]),
-           let listJson = listRes["json"] as? [String: Any],
-           let listData = listJson["data"] as? [String: Any],
-           let campaigns = listData["campaigns"] as? [[String: Any]] {
-            let groupCode = (listData["campaign_group_code"] as? String) ?? ""
-            for item in campaigns {
+        let landingURL = "https://www.doubao.com/alice/ug/campaign/landing/get?\(Self.doubaoPCQuery)"
+        if let res = await callFetchJSON(url: landingURL, method: "POST", body: [:]),
+           let json = res["json"] as? [String: Any],
+           let data = json["data"] as? [String: Any] {
+            let chosenType = (data["chosen_type"] as? Int) ?? 0
+            onLog?("签到活动探测：chosen_type=\(chosenType), group=\(groupCode)")
+            if chosenType == 2 {
+                alreadyDone = true
+            }
+            if groupCode.isEmpty,
+               let ep = data["extra_params"] as? [String: Any],
+               let code = (ep["campaign_group_code"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
+                groupCode = code
+            }
+        }
+
+        return (groupCode, alreadyDone)
+    }
+
+    func performDailyCheckIn() async -> DoubaoCheckInResult {
+        let discovered = await discoverCampaignGroupCode()
+        if discovered.alreadyCheckedIn {
+            return DoubaoCheckInResult(success: true, alreadyCheckedIn: true, message: "今日已完成签到 ✓", rewardText: nil)
+        }
+
+        // 按官方 s2-ug-sidebar-landing-popup (bYR.is) 协议构造：scene = campaignGroupCode（或省略）
+        var payloads: [[String: Any]] = []
+        if !discovered.groupCode.isEmpty {
+            payloads.append(["scene": discovered.groupCode])
+        }
+        payloads.append([:])
+        for known in ["pc_incentive_task_mvp_v3", "pc_incentive_task_mvp_v2", "pc_incentive_task_mvp_v1"] {
+            if known != discovered.groupCode {
+                payloads.append(["scene": known])
+            }
+        }
+
+        var lastMsg = ""
+        for query in [Self.doubaoPCQuery, Self.doubaoWebQuery] {
+            let checkInURL = "https://www.doubao.com/alice/ug/campaign/landing/checkin?\(query)"
+            for body in payloads {
+                guard let res = await callFetchJSON(url: checkInURL, method: "POST", body: body),
+                      let json = res["json"] as? [String: Any] else {
+                    continue
+                }
+
+                let code = (json["code"] as? Int) ?? (json["status_code"] as? Int) ?? -1
+                let msg = (json["msg"] as? String) ?? (json["message"] as? String) ?? ""
+                let data = json["data"] as? [String: Any]
+                let checkedIn = (data?["checked_in"] as? Bool) ?? false
+                let days = (data?["continuous_days"] as? Int) ?? 0
+                onLog?("签到接口返回：code=\(code) checked_in=\(checkedIn) days=\(days) msg=\(msg)")
+                if !msg.isEmpty { lastMsg = msg }
+
+                if code == 710012001 || msg.contains("登录") {
+                    return DoubaoCheckInResult(success: false, alreadyCheckedIn: false, message: "请先登录豆包账号", rewardText: nil)
+                }
+
+                if (code == 0 || code == 200) && (checkedIn || data != nil) {
+                    let amount = data?["reward_amount"] ?? data?["amount"] ?? data?["credit"]
+                    let rewardStr = amount.map { "+\($0) 额度" }
+                    let successText = days > 0 ? "签到成功 ✓（已连续 \(days) 天）" : (rewardStr != nil ? "签到成功，获得 \(rewardStr!)" : "今日签到成功 ✓")
+                    return DoubaoCheckInResult(
+                        success: true,
+                        alreadyCheckedIn: false,
+                        message: successText,
+                        rewardText: rewardStr
+                    )
+                }
+
+                if msg.contains("已签到") || msg.contains("重复") || msg.lowercased().contains("already") {
+                    return DoubaoCheckInResult(
+                        success: true,
+                        alreadyCheckedIn: true,
+                        message: "今日已完成签到 ✓",
+                        rewardText: nil
+                    )
+                }
+            }
+        }
+
+        // 兜底检查 V3 激励任务列表并尝试领取可领签到奖励
+        let v3Group = discovered.groupCode.isEmpty ? "pc_incentive_task_mvp_v3" : discovered.groupCode
+        let v3URL = "https://www.doubao.com/alice/ug/campaign/v3/detail/?\(Self.doubaoPCQuery)"
+        if let v3Res = await callFetchJSON(url: v3URL, method: "POST", body: ["campaign_group_code": v3Group]),
+           let v3Json = v3Res["json"] as? [String: Any],
+           let v3Data = v3Json["data"] as? [String: Any],
+           let tasks = v3Data["tasks"] as? [[String: Any]] {
+            for item in tasks {
                 let title = (item["title"] as? String) ?? ""
-                let itemCode = (item["campaign_item_code"] as? String) ?? (item["campaign_code"] as? String) ?? ""
+                let itemCode = (item["campaign_code"] as? String) ?? (item["campaign_item_code"] as? String) ?? ""
                 let taskId = (item["task_id"] as? String) ?? ""
-                if title.contains("签到") || itemCode.contains("checkin") || itemCode.contains("signin") {
-                    let claimURL = "https://www.doubao.com/alice/ug/campaign/item/reward/claim/?\(commonQuery)"
+                if title.contains("签到") || itemCode.lowercased().contains("checkin") || itemCode.lowercased().contains("signin") {
+                    let claimURL = "https://www.doubao.com/alice/ug/campaign/item/reward/claim/?\(Self.doubaoPCQuery)"
                     let claimBody: [String: Any] = [
                         "task_id": taskId,
-                        "campaign_group_code": groupCode,
+                        "campaign_group_code": v3Group,
                         "campaign_item_code": itemCode
                     ]
                     if let claimRes = await callFetchJSON(url: claimURL, method: "POST", body: claimBody),
@@ -955,7 +1015,7 @@ final class DoubaoAPIBridge: NSObject, WKNavigationDelegate, WKScriptMessageHand
             }
         }
 
-        let cleanErr = lastMsg.isEmpty ? "当前账号暂无可签到的活动或接口需验证" : lastMsg
+        let cleanErr = (lastMsg.isEmpty || lastMsg == "系统错误") ? "当前账号暂未命中签到活动（或需在豆包桌面端触发一次）" : lastMsg
         return DoubaoCheckInResult(success: false, alreadyCheckedIn: false, message: cleanErr, rewardText: nil)
     }
 

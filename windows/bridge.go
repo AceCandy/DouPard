@@ -401,9 +401,14 @@ func (b *DoubaoBridge) OpenVerifyFallback(onDone func(UserProfile)) {
 	}()
 }
 
-// MARK: - 3. 每日签到与额度查询
+const (
+	doubaoPCQuery  = "aid=582478&device_platform=web&language=zh&pc_version=2.38.20&pkg_type=release_version&real_aid=582478&region=CN&samantha_web=1&sys_region=CN&use-olympus-account=1&version_code=20800"
+	doubaoWebQuery = "aid=497858&device_platform=web&language=zh&pc_version=2.38.20&pkg_type=release_version&real_aid=497858&region=CN&samantha_web=1&sys_region=CN&use-olympus-account=1&version_code=20800"
+)
+
+// MARK: - 3. 每日签到与额度查询（对齐豆包桌面端 doubao_pc aid=582478 协议）
 func (b *DoubaoBridge) FetchCreditSummary() (string, *bool) {
-	const endpoint = "https://www.doubao.com/commerce/benefit_supply/credit/get_credit_num_optional_tasks?aid=497858&device_platform=web&language=zh"
+	endpoint := "https://www.doubao.com/commerce/benefit_supply/credit/get_credit_num_optional_tasks?" + doubaoPCQuery
 	res, err := b.fetchJSON(endpoint, "POST", map[string]any{"need_tasks": true})
 	if err != nil || res == nil {
 		return "—", nil
@@ -444,64 +449,137 @@ func (b *DoubaoBridge) FetchCreditSummary() (string, *bool) {
 	return credit, checkedIn
 }
 
-func (b *DoubaoBridge) PerformDailyCheckIn() CheckInResult {
-	const query = "aid=497858&device_platform=web&language=zh&version_code=20800"
-	checkURL := "https://www.doubao.com/alice/ug/campaign/landing/checkin?" + query
-	lastMsg := ""
-
-	for _, scene := range []string{"pc_landing", "pc_sidebar", "desktop", ""} {
-		res, err := b.fetchJSON(checkURL, "POST", map[string]any{
-			"scene":      scene,
-			"biz_params": map[string]any{},
-		})
-		if err != nil || res == nil {
-			continue
-		}
+func (b *DoubaoBridge) discoverCampaignGroupCode() (groupCode string, alreadyCheckedIn bool) {
+	// 1. 从 /alice/user/launch 获取当前账号真实活动 campaign_group_code
+	launchURL := "https://www.doubao.com/alice/user/launch?" + doubaoPCQuery
+	if res, err := b.fetchJSON(launchURL, "POST", map[string]any{}); err == nil && res != nil {
 		jMap, _ := res["json"].(map[string]any)
-		if jMap == nil {
-			continue
-		}
-		code := asInt(jMap["code"], asInt(jMap["status_code"], -1))
-		msg := asStr(jMap["msg"])
-		if msg == "" {
-			msg = asStr(jMap["message"])
-		}
-		lastMsg = msg
-
-		if code == 710012001 || strings.Contains(msg, "登录") {
-			return CheckInResult{Success: false, Message: "请先登录豆包账号"}
-		}
-		if code == 0 {
-			return CheckInResult{Success: true, Message: "今日签到成功 ✓"}
-		}
-		if strings.Contains(msg, "已签到") || strings.Contains(msg, "重复") || strings.Contains(strings.ToLower(msg), "already") {
-			return CheckInResult{Success: true, AlreadyCheckedIn: true, Message: "今日已完成签到 ✓"}
+		data, _ := jMap["data"].(map[string]any)
+		for _, container := range []map[string]any{
+			asMap(asMap(data["basic"])["ug_campaign_info"]),
+			asMap(data["ug_campaign_info"]),
+			asMap(asMap(data["basic"])["activity_entry"]),
+			asMap(data["activity_entry"]),
+		} {
+			if code := strings.TrimSpace(asStr(container["campaign_group_code"])); code != "" {
+				groupCode = code
+				break
+			}
 		}
 	}
 
-	// 兜底检查活动任务领取
-	listURL := "https://www.doubao.com/alice/ug/campaign/list/?" + query
-	if lRes, err := b.fetchJSON(listURL, "POST", map[string]any{"scene": "pc_sidebar"}); err == nil && lRes != nil {
-		jMap, _ := lRes["json"].(map[string]any)
+	// 2. 调用 /alice/ug/campaign/landing/get 检查今日是否已完成签到（chosen_type == 2 为 CompleteCheckinPage）
+	landingURL := "https://www.doubao.com/alice/ug/campaign/landing/get?" + doubaoPCQuery
+	if res, err := b.fetchJSON(landingURL, "POST", map[string]any{}); err == nil && res != nil {
+		jMap, _ := res["json"].(map[string]any)
 		data, _ := jMap["data"].(map[string]any)
-		groupCode := asStr(data["campaign_group_code"])
-		if camps, ok := data["campaigns"].([]any); ok {
-			for _, raw := range camps {
-				item, ok := raw.(map[string]any)
-				if !ok {
+		if data != nil {
+			chosenType := asInt(data["chosen_type"], 0)
+			b.log(fmt.Sprintf("签到活动探测：chosen_type=%d, group=%s", chosenType, groupCode))
+			if chosenType == 2 {
+				alreadyCheckedIn = true
+			}
+			if groupCode == "" {
+				if ep := asMap(data["extra_params"]); ep != nil {
+					if c := strings.TrimSpace(asStr(ep["campaign_group_code"])); c != "" {
+						groupCode = c
+					}
+				}
+			}
+		}
+	}
+	return groupCode, alreadyCheckedIn
+}
+
+func (b *DoubaoBridge) PerformDailyCheckIn() CheckInResult {
+	groupCode, alreadyDone := b.discoverCampaignGroupCode()
+	if alreadyDone {
+		return CheckInResult{Success: true, AlreadyCheckedIn: true, Message: "今日已完成签到 ✓"}
+	}
+
+	// 按官方 s2-ug-sidebar-landing-popup (bYR.is) 协议构造真实请求：
+	// DailyCheckIn({ scene: campaignGroupCode || undefined }) —— 不传虚构 scene，空时直接传 {}
+	var payloads []map[string]any
+	if groupCode != "" {
+		payloads = append(payloads, map[string]any{"scene": groupCode})
+	}
+	payloads = append(payloads, map[string]any{})
+	for _, known := range []string{"pc_incentive_task_mvp_v3", "pc_incentive_task_mvp_v2", "pc_incentive_task_mvp_v1"} {
+		if known != groupCode {
+			payloads = append(payloads, map[string]any{"scene": known})
+		}
+	}
+
+	queries := []string{doubaoPCQuery, doubaoWebQuery}
+	lastMsg := ""
+
+	for _, q := range queries {
+		checkURL := "https://www.doubao.com/alice/ug/campaign/landing/checkin?" + q
+		for _, body := range payloads {
+			res, err := b.fetchJSON(checkURL, "POST", body)
+			if err != nil || res == nil {
+				continue
+			}
+			jMap, _ := res["json"].(map[string]any)
+			if jMap == nil {
+				continue
+			}
+
+			code := asInt(jMap["code"], asInt(jMap["status_code"], -1))
+			msg := asStr(jMap["msg"])
+			if msg == "" {
+				msg = asStr(jMap["message"])
+			}
+			data := asMap(jMap["data"])
+			checkedIn, _ := data["checked_in"].(bool)
+			days := asInt(data["continuous_days"], 0)
+			b.log(fmt.Sprintf("签到接口返回：code=%d checked_in=%v days=%d msg=%s", code, checkedIn, days, msg))
+
+			if msg != "" {
+				lastMsg = msg
+			}
+
+			if code == 710012001 || strings.Contains(msg, "登录") {
+				return CheckInResult{Success: false, Message: "请先登录豆包账号"}
+			}
+			if (code == 0 || code == 200) && (checkedIn || data != nil) {
+				if days > 0 {
+					return CheckInResult{Success: true, Message: fmt.Sprintf("签到成功 ✓（已连续 %d 天）", days)}
+				}
+				return CheckInResult{Success: true, Message: "今日签到成功 ✓"}
+			}
+			if strings.Contains(msg, "已签到") || strings.Contains(msg, "重复") || strings.Contains(strings.ToLower(msg), "already") {
+				return CheckInResult{Success: true, AlreadyCheckedIn: true, Message: "今日已完成签到 ✓"}
+			}
+		}
+	}
+
+	// 兜底：查询 V3 激励任务详情，领取已完成的每日任务奖励
+	v3Group := groupCode
+	if v3Group == "" {
+		v3Group = "pc_incentive_task_mvp_v3"
+	}
+	v3URL := "https://www.doubao.com/alice/ug/campaign/v3/detail/?" + doubaoPCQuery
+	if v3Res, err := b.fetchJSON(v3URL, "POST", map[string]any{"campaign_group_code": v3Group}); err == nil && v3Res != nil {
+		jMap, _ := v3Res["json"].(map[string]any)
+		data := asMap(jMap["data"])
+		if tasks, ok := data["tasks"].([]any); ok {
+			for _, raw := range tasks {
+				item := asMap(raw)
+				if item == nil {
 					continue
 				}
 				title := asStr(item["title"])
-				itemCode := asStr(item["campaign_item_code"])
+				itemCode := asStr(item["campaign_code"])
 				if itemCode == "" {
-					itemCode = asStr(item["campaign_code"])
+					itemCode = asStr(item["campaign_item_code"])
 				}
 				taskID := asStr(item["task_id"])
 				if strings.Contains(title, "签到") || strings.Contains(strings.ToLower(itemCode), "checkin") || strings.Contains(strings.ToLower(itemCode), "signin") {
-					claimURL := "https://www.doubao.com/alice/ug/campaign/item/reward/claim/?" + query
+					claimURL := "https://www.doubao.com/alice/ug/campaign/item/reward/claim/?" + doubaoPCQuery
 					if cRes, cErr := b.fetchJSON(claimURL, "POST", map[string]any{
 						"task_id":             taskID,
-						"campaign_group_code": groupCode,
+						"campaign_group_code": v3Group,
 						"campaign_item_code":  itemCode,
 					}); cErr == nil && cRes != nil {
 						cj, _ := cRes["json"].(map[string]any)
@@ -519,10 +597,17 @@ func (b *DoubaoBridge) PerformDailyCheckIn() CheckInResult {
 		}
 	}
 
-	if lastMsg == "" {
-		lastMsg = "当前账号暂无可签到活动"
+	if lastMsg == "" || lastMsg == "系统错误" {
+		return CheckInResult{Success: false, Message: "当前账号暂未命中签到活动（或需在豆包桌面端触发一次）"}
 	}
 	return CheckInResult{Success: false, Message: lastMsg}
+}
+
+func asMap(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return nil
 }
 
 // MARK: - 4. 快速翻译与 SSE 流式对话

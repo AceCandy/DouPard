@@ -2,6 +2,13 @@
 
 All notable changes to **DouPard (斗豹划词)** will be documented in this file.
 
+## [4.2.2] - 2026-12-03
+
+### Fixed
+- Fixed "系统错误" during daily check-in (`每日签到`) on both macOS and Windows:
+  - Switched check-in/campaign API calls from Web `aid=497858` to Doubao Desktop `aid=582478` (`pc_version=2.38.20`).
+  - Added `/alice/user/launch` + `/alice/ug/campaign/landing/get` discovery to retrieve the user's real `campaign_group_code` and check `chosen_type == 2` (`CompleteCheckinPage`), sending official `DailyCheckIn({ scene: campaignGroupCode || undefined })` payloads and checking `data.checked_in` + `continuous_days`.
+
 ## [4.2.1] - 2026-12-03
 
 ### Changed
