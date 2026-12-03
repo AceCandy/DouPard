@@ -927,20 +927,19 @@ final class DoubaoAPIBridge: NSObject, WKNavigationDelegate, WKScriptMessageHand
             return DoubaoCheckInResult(success: true, alreadyCheckedIn: true, message: "今日已完成签到 ✓", rewardText: nil)
         }
 
-        // 按官方 s2-ug-sidebar-landing-popup (bYR.is) 协议构造：scene = campaignGroupCode（或省略）
-        var payloads: [[String: Any]] = []
+        // 实测验证：www.doubao.com 会话下 aid=497858 + 空对象 {} 直接一次签通（code=0, checked_in=true, continuous_days=N）
+        var payloads: [[String: Any]] = [[:]]
         if !discovered.groupCode.isEmpty {
             payloads.append(["scene": discovered.groupCode])
         }
-        payloads.append([:])
-        for known in ["pc_incentive_task_mvp_v3", "pc_incentive_task_mvp_v2", "pc_incentive_task_mvp_v1"] {
+        for known in ["pc_incentive_task_mvp_v3", "pc_incentive_task_mvp_v2"] {
             if known != discovered.groupCode {
                 payloads.append(["scene": known])
             }
         }
 
         var lastMsg = ""
-        for query in [Self.doubaoPCQuery, Self.doubaoWebQuery] {
+        for query in [Self.doubaoWebQuery, Self.doubaoPCQuery] {
             let checkInURL = "https://www.doubao.com/alice/ug/campaign/landing/checkin?\(query)"
             for body in payloads {
                 guard let res = await callFetchJSON(url: checkInURL, method: "POST", body: body),

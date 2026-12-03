@@ -2,6 +2,14 @@
 
 All notable changes to **DouPard (斗豹划词)** will be documented in this file.
 
+## [4.2.3] - 2026-12-03
+
+### Fixed
+- **Fixed screenshot tool conflict (Windows & macOS)**:
+  - Removed destructive sentinel clipboard writes and `Clipboard.Clear()` on Windows; switched to lossless `GetClipboardSequenceNumber()` detection plus full multi-format `transfer.Data.Snapshot()` backup/restore so screenshot images on the clipboard are never wiped.
+  - Added automatic detection and exclusion for screenshot tools (`ScreenClippingHost`, `SnippingTool`, `Snipaste`, `PixPin`, `ShareX`, `Flameshot`, `Xnip`, etc.), borderless fullscreen topmost overlays, modifier-held drags, and drags where another app already wrote to the clipboard during release.
+- **Fast single-shot daily check-in**: Prioritized `aid=497858` + `{}` (verified live: `code=0, checked_in=true, continuous_days=N`) ahead of desktop fallback params so daily check-in completes on the first request without `710010702` noise.
+
 ## [4.2.2] - 2026-12-03
 
 ### Fixed

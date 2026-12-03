@@ -450,40 +450,27 @@ func (b *DoubaoBridge) FetchCreditSummary() (string, *bool) {
 }
 
 func (b *DoubaoBridge) discoverCampaignGroupCode() (groupCode string, alreadyCheckedIn bool) {
-	// 1. 从 /alice/user/launch 获取当前账号真实活动 campaign_group_code
-	launchURL := "https://www.doubao.com/alice/user/launch?" + doubaoPCQuery
-	if res, err := b.fetchJSON(launchURL, "POST", map[string]any{}); err == nil && res != nil {
-		jMap, _ := res["json"].(map[string]any)
-		data, _ := jMap["data"].(map[string]any)
-		for _, container := range []map[string]any{
-			asMap(asMap(data["basic"])["ug_campaign_info"]),
-			asMap(data["ug_campaign_info"]),
-			asMap(asMap(data["basic"])["activity_entry"]),
-			asMap(data["activity_entry"]),
-		} {
-			if code := strings.TrimSpace(asStr(container["campaign_group_code"])); code != "" {
-				groupCode = code
-				break
-			}
-		}
-	}
-
-	// 2. 调用 /alice/ug/campaign/landing/get 检查今日是否已完成签到（chosen_type == 2 为 CompleteCheckinPage）
-	landingURL := "https://www.doubao.com/alice/ug/campaign/landing/get?" + doubaoPCQuery
-	if res, err := b.fetchJSON(landingURL, "POST", map[string]any{}); err == nil && res != nil {
-		jMap, _ := res["json"].(map[string]any)
-		data, _ := jMap["data"].(map[string]any)
-		if data != nil {
-			chosenType := asInt(data["chosen_type"], 0)
-			b.log(fmt.Sprintf("签到活动探测：chosen_type=%d, group=%s", chosenType, groupCode))
-			if chosenType == 2 {
-				alreadyCheckedIn = true
-			}
-			if groupCode == "" {
-				if ep := asMap(data["extra_params"]); ep != nil {
-					if c := strings.TrimSpace(asStr(ep["campaign_group_code"])); c != "" {
-						groupCode = c
+	// 1. 优先用与当前登录态一致的 Web aid=497858 查询 /alice/ug/campaign/landing/get
+	for _, q := range []string{doubaoWebQuery, doubaoPCQuery} {
+		landingURL := "https://www.doubao.com/alice/ug/campaign/landing/get?" + q
+		if res, err := b.fetchJSON(landingURL, "POST", map[string]any{}); err == nil && res != nil {
+			jMap, _ := res["json"].(map[string]any)
+			data, _ := jMap["data"].(map[string]any)
+			if data != nil {
+				chosenType := asInt(data["chosen_type"], 0)
+				if chosenType == 2 {
+					alreadyCheckedIn = true
+				}
+				if groupCode == "" {
+					if ep := asMap(data["extra_params"]); ep != nil {
+						if c := strings.TrimSpace(asStr(ep["campaign_group_code"])); c != "" {
+							groupCode = c
+						}
 					}
+				}
+				if chosenType != 0 || groupCode != "" {
+					b.log(fmt.Sprintf("签到活动探测：chosen_type=%d, group=%s", chosenType, groupCode))
+					break
 				}
 			}
 		}
@@ -497,20 +484,19 @@ func (b *DoubaoBridge) PerformDailyCheckIn() CheckInResult {
 		return CheckInResult{Success: true, AlreadyCheckedIn: true, Message: "今日已完成签到 ✓"}
 	}
 
-	// 按官方 s2-ug-sidebar-landing-popup (bYR.is) 协议构造真实请求：
-	// DailyCheckIn({ scene: campaignGroupCode || undefined }) —— 不传虚构 scene，空时直接传 {}
+	// 实测验证：www.doubao.com 会话下 aid=497858 + 空对象 {} 直接一次签通（code=0, checked_in=true, continuous_days=N）
 	var payloads []map[string]any
+	payloads = append(payloads, map[string]any{})
 	if groupCode != "" {
 		payloads = append(payloads, map[string]any{"scene": groupCode})
 	}
-	payloads = append(payloads, map[string]any{})
-	for _, known := range []string{"pc_incentive_task_mvp_v3", "pc_incentive_task_mvp_v2", "pc_incentive_task_mvp_v1"} {
+	for _, known := range []string{"pc_incentive_task_mvp_v3", "pc_incentive_task_mvp_v2"} {
 		if known != groupCode {
 			payloads = append(payloads, map[string]any{"scene": known})
 		}
 	}
 
-	queries := []string{doubaoPCQuery, doubaoWebQuery}
+	queries := []string{doubaoWebQuery, doubaoPCQuery}
 	lastMsg := ""
 
 	for _, q := range queries {

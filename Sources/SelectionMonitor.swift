@@ -21,6 +21,13 @@ final class SelectionMonitor {
     private var startCocoaPoint: NSPoint = .zero
     private var endCocoaPoint: NSPoint = .zero
     private var lastTriggerTime: TimeInterval = 0
+    private var downPasteboardCount: Int = 0
+
+    /// 内置截图与录屏工具忽略列表，避免拖选截图框时误触发划词或干扰剪贴板
+    private static let ignoredBundleKeywords = [
+        "screencapture", "snipaste", "pixpin", "xnip", "cleanshot",
+        "shottr", "ishot", "flameshot", "lightshot", "monosnap", "skitch"
+    ]
 
     var onSelectionFinished: ((SelectionEvent) -> Void)?
 
@@ -44,6 +51,7 @@ final class SelectionMonitor {
             isDragging = true
             startCocoaPoint = pt
             endCocoaPoint = pt
+            downPasteboardCount = NSPasteboard.general.changeCount
 
         case .leftMouseDragged:
             guard isDragging else { return }
@@ -62,13 +70,21 @@ final class SelectionMonitor {
             // 过滤普通单击与微小抖动
             guard (wasDragging && dist > 10) || isDoubleOrTripleClick else { return }
 
+            // 若当前前台为截图/录屏工具则跳过
+            let frontApp = NSWorkspace.shared.frontmostApplication
+            let bidLower = (frontApp?.bundleIdentifier ?? "").lowercased()
+            let nameLower = (frontApp?.localizedName ?? "").lowercased()
+            if Self.ignoredBundleKeywords.contains(where: { bidLower.contains($0) || nameLower.contains($0) }) {
+                return
+            }
+
             // 防抖：250ms 内不重复触发（例如三击会紧跟双击）
             let now = ProcessInfo.processInfo.systemUptime
             guard now - lastTriggerTime > 0.25 else { return }
             lastTriggerTime = now
 
-            let frontApp = NSWorkspace.shared.frontmostApplication
             let cgRect = makeCGRect(from: startCocoaPoint, to: endCocoaPoint, isClick: isDoubleOrTripleClick)
+            let capturedDownCount = downPasteboardCount
             let result = SelectionEvent(
                 cursorCocoaPoint: endCocoaPoint,
                 cgScreenRect: cgRect,
@@ -77,8 +93,11 @@ final class SelectionMonitor {
                 sourceBundleId: frontApp?.bundleIdentifier,
                 sourcePID: frontApp?.processIdentifier
             )
-            // 稍微延迟 80ms，让目标应用完成选区状态更新后再提取文本
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            // 稍微延迟 85ms，让目标应用完成选区状态更新；若期间剪贴板已变化（例如截图完成写入图片），直接跳过
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.085) { [weak self] in
+                if NSPasteboard.general.changeCount != capturedDownCount {
+                    return
+                }
                 self?.onSelectionFinished?(result)
             }
 

@@ -45,7 +45,7 @@ type App struct {
 
 func main() {
 	mygo.App.SetName("DouPard")
-	mygo.App.SetVersion("4.2.2")
+	mygo.App.SetVersion("4.2.3")
 
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
