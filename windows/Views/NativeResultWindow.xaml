@@ -140,7 +140,7 @@
                              Foreground="#F2FFFFFF"
                              FontSize="14"
                              TextWrapping="Wrap"
-                             LineHeight="22"
+                             TextBlock.LineHeight="22"
                              Padding="0"/>
 
                     <!-- 错误/登录引导条 -->
