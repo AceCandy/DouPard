@@ -8,6 +8,7 @@
 dist/
 build/
 *.app/
+*.exe
 *.zip
 *.dmg
 *.iconset/
@@ -19,9 +20,7 @@ build/
 *.xcworkspace/xcuserdata/
 DerivedData/
 
-# Windows / .NET
-windows/bin/
-windows/obj/
-windows/publish/
-*.user
-*.suo
+# MyGo / Windows
+windows/dist/
+windows/build/
+windows/.mygo/

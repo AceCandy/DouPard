@@ -27,24 +27,29 @@
   <img src="docs/assets/result-popover.png" width="460" alt="原生结果悬浮小窗" />
 </div>
 
-### 极简「去线留白」原生设置中心
+### 极简「去线留白」原生设置中心（macOS & Windows 11 实机）
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/assets/settings-selection.png" alt="AI 划词设置" />
+      <img src="docs/assets/settings-selection.png" alt="macOS AI 划词设置" />
       <br />
-      <sub><b>AI 划词</b> · 实时交互预览、外观切换与禁用应用管理</sub>
+      <sub><b>macOS · AI 划词</b> · 实时交互预览、外观切换与禁用应用</sub>
     </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/windows-settings.png" alt="Windows 11 MyGo 原生界面" />
+      <br />
+      <sub><b>Windows 11 · MyGo 原生 GPU 渲染</b> · 仅 ~6.6 MB 压缩包，零依赖</sub>
+    </td>
+  </tr>
+  <tr>
     <td width="50%" align="center">
       <img src="docs/assets/settings-skills.png" alt="技能管理拖拽排序" />
       <br />
       <sub><b>技能管理</b> · 拖拽跨区排序与自定义 <code>{selection}</code> 提示词</sub>
     </td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center">
-      <img src="docs/assets/settings-account.png" width="66%" alt="豆包账号与每日签到" />
+    <td width="50%" align="center">
+      <img src="docs/assets/settings-account.png" alt="豆包账号与每日签到" />
       <br />
       <sub><b>豆包账号</b> · 原生扫码登录、可用额度查询与启动静默每日签到</sub>
     </td>
@@ -55,12 +60,12 @@
 
 ## 核心特性
 
-- **双平台原生架构**：
-  - **macOS**：纯 Swift / SwiftUI / AppKit（`arm64`，打包仅 ~1.7 MB）。
-  - **Windows**：原生 C# (.NET 8) / WPF / 系统自带 WebView2（`x64` 单文件绿色便携版，**无需额外系统权限弹窗**，解压即用）。
+- **双平台超轻量原生架构**：
+  - **macOS**：纯 Swift / SwiftUI / AppKit（`arm64`，压缩包仅 **~1.7 MB**）。
+  - **Windows**：纯 Go + **[MyGo](https://mygo.run/zh)** Direct3D 11 GPU 原生 UI + 系统自带 WebView2（`x64` 单文件绿色便携版，压缩包仅 **~6.6 MB**，**无需 .NET 运行时，无需额外权限弹窗**，解压即用）。
 - **系统级全局划词**：在浏览器、IDE、PDF、微信、笔记等任意应用中拖选或双击文字即可弹出悬浮工具栏，支持「直观（图标+文字）」与「极简（纯图标）」两种外观。
 - **拖拽式技能管理**：内置「问问豆包 / 翻译 / 解释 / 总结 / AI 搜索 / 润色 / 朗读 / 复制」，支持直接跨区拖拽排序（前 4 项展示于主工具栏，其余自动收纳进「更多」下拉菜单），支持自定义技能名称、图标与 `{selection}` 提示词模板。
-- **原生深色毛玻璃结果小窗**：非抢占式悬浮展示，SSE 逐字流式输出，内置替换选中文本、插入下方、朗读、复制、重生成、赞/踩、翻译语种切换与多轮连续追问。
+- **原生深色毛玻璃结果小窗**：非抢占式悬浮展示，SSE 逐字流式 Markdown 渲染，内置替换选中文本、插入下方、朗读、复制、重生成、赞/踩、翻译语种切换与多轮连续追问。
 - **原版神经网络语音朗读**：直连豆包 WebSocket 语音流接口（默认「温柔桃子」音色），按句流式播放自然人声 AAC 音频；未登录或离线时平滑回退系统语音。
 - **原生账号登录与每日签到**：无需网页套壳，直接通过原生二维码弹窗扫码登录豆包，支持额度查询、一键签到及每日启动自动静默签到。
 - **应用黑名单**：可在划词悬浮栏 `···` 菜单中一键对当前前台应用禁用，或在设置页随时增删。
@@ -71,19 +76,19 @@
 
 前往 **[GitHub Releases](https://github.com/AceCandy/DouPard/releases/latest)** 按系统选择对应版本下载：
 
-| 平台 | 下载包 | 安装方式 |
-|---|---|---|
-| **macOS** (14.0+ / Apple Silicon) | `DouPard-macos-arm64.zip` | 解压后将 `DouPard.app` 拖入「应用程序」运行 |
-| **Windows** (10/11 / x64) | `DouPard-windows-x64.zip` | 绿色便携单文件，解压后直接双击 `DouPard.exe` 运行 |
+| 平台 | 下载包 | 体积 | 安装方式 |
+|---|---|---|---|
+| **macOS** (14.0+ / Apple Silicon) | `DouPard-macos-arm64.zip` | ~1.7 MB | 解压后将 `DouPard.app` 拖入「应用程序」运行 |
+| **Windows** (10/11 / x64) | `DouPard-windows-x64.zip` | ~6.6 MB | 绿色单文件，解压后直接双击 `DouPard.exe` 运行 |
 
 > **macOS 首次打开提示“无法验证开发者 / 已损坏”？**  
-> 本项目为免费开源软件，采用本地自签名（Ad-hoc）。在终端执行一行命令移除隔离属性即可：
+> 本项目采用本地自签名（Ad-hoc），在终端执行一行命令移除隔离属性即可：
 > ```bash
 > xattr -cr /Applications/DouPard.app
 > ```
 >
 > **Windows 首次运行提示 SmartScreen 筛选器？**  
-> 点击「更多信息 → 仍要运行」即可；支持在「通用」页开启开机自启。
+> 点击「更多信息 → 仍要运行」即可；支持右下角托盘常驻与「通用」页开启开机自启。
 
 ---
 
@@ -96,11 +101,12 @@ cd DouPard
 ./scripts/build.sh --install
 ```
 
-### Windows (.NET 8 SDK)
-```powershell
+### Windows (Go 1.27+ / MyGo，支持任意系统零 cgo 交叉编译)
+```bash
 git clone https://github.com/AceCandy/DouPard.git
-cd DouPard
-dotnet publish windows/DouPard.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist/DouPard-win-x64
+cd DouPard/windows
+go tool mygo build -platform windows/amd64 -skip-installer
+# 产物位于 windows/dist/windows-amd64/DouPard.exe
 ```
 
 ---
@@ -118,14 +124,17 @@ DouPard/
 │   ├── DoubaoAPIBridge.swift        # 后台静默协议引擎（扫码/签到/翻译/SSE/TTS）
 │   └── ...                          # 全局鼠标监听、取词、截图与 Vision OCR
 ├── Resources/                       # macOS Info.plist 与 AppIcon.icns
-├── windows/                         # Windows (C# .NET 8 / WPF / WebView2) 源码
-│   ├── DouPard.csproj               # .NET 8 单文件发布工程配置
-│   ├── App.xaml / App.xaml.cs       # 单实例托管、系统托盘与划词总控
-│   ├── Native/Win32.cs              # WH_MOUSE_LL 钩子、SendInput、无焦点窗口样式
-│   ├── Models/AppModels.cs          # 配置持久化、技能/黑名单模型与开机自启
-│   ├── Services/                    # SelectionMonitor、TextExtractor(UIA+Ctrl+C)、DoubaoApiBridge
-│   ├── Views/                       # SettingsWindow、FloatingToolbarWindow、NativeResultWindow 等
-│   └── Assets/                      # 多分辨率 AppIcon.ico / AppIcon.png
+├── windows/                         # Windows (Go + MyGo 原生 GPU UI + WebView2) 源码
+│   ├── main.go                      # 单实例托管、系统托盘、窗口装配与划词主流程
+│   ├── models.go                    # 配置持久化、技能/黑名单模型
+│   ├── icons.go                     # 嵌入式图标与矢量 SVG 图标集
+│   ├── win32_windows.go             # 纯 Go syscall：WH_MOUSE_LL 钩子、SendInput、无焦点样式
+│   ├── bridge.go                    # 隐藏 WebView2 同源协议引擎（扫码/签到/翻译/SSE/TTS）
+│   ├── ui_settings.go               # MyGo GPU 绘制去线留白设置中心、拖拽排序与扫码弹窗
+│   ├── ui_toolbar.go                # 非抢占式划词悬浮工具栏
+│   ├── ui_result.go                 # 深色流式 Markdown 结果小窗（替换/插入/朗读/追问）
+│   ├── mygo.json / go.mod           # MyGo 构建配置与 Go 依赖
+│   └── resources/                   # Windows 图标资源 (icon.png / tray.png / icon.ico)
 ├── scripts/                         # macOS 构建脚本与图标生成器
 ├── docs/                            # 预览截图与协议分析文档
 ├── .github/workflows/build.yml      # macOS + Windows 双平台自动编译与 Release 发布
@@ -141,7 +150,7 @@ DouPard/
 <summary><b>macOS 为什么需要「辅助功能」权限？Windows 需要吗？</b></summary>
 
 - **macOS**：常规划词**仅需 1 项「辅助功能」权限**（已接入系统通知，开启开关后 1 秒自动生效）；「屏幕录制」完全可选，仅在开启图片 OCR 时按需授权。
-- **Windows**：无需任何隐私权限弹窗，通过标准 Win32 低级鼠标钩子与 UI Automation 取词，打开即用（注：若需在管理员权限运行的窗口内划词，可右键以管理员身份运行 `DouPard.exe`）。
+- **Windows**：无需任何隐私权限弹窗，通过标准 Win32 低级鼠标钩子取词，打开即用（注：若需在管理员权限运行的窗口内划词，可右键以管理员身份运行 `DouPard.exe`）。
 
 </details>
 

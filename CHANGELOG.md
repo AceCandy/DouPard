@@ -2,6 +2,15 @@
 
 All notable changes to **DouPard (斗豹划词)** will be documented in this file.
 
+## [4.2.1] - 2026-12-03
+
+### Changed
+- Rebuilt the **Windows 10/11 (x64)** edition from scratch using **Go + MyGo (v0.11.1)** native Direct3D 11 GPU UI + hidden WebView2 bridge:
+  - Reduced Windows distribution package from ~70 MB (C# self-contained .NET 8) down to **~6.6 MB** (single zero-cgo executable, verified live on Windows 11).
+  - Seamless hidden titlebar (`TitleBarHidden`), borderless generous-whitespace settings window, drag-and-drop skill reordering, native system tray icon, streaming Markdown result popover (`ui/markdown`), and full Doubao protocol parity (QR login, daily auto check-in, quick translate, SSE chat, neural WebSocket TTS).
+  - Eliminated the WPF startup initialization crash that prevented the window and tray from appearing in `v4.2.0`.
+- Added real Windows 11 screenshot to README and updated CI to cross-compile Windows with `go tool mygo build`.
+
 ## [4.2.0] - 2026-12-03
 
 ### Added
