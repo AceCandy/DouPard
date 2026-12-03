@@ -18,3 +18,10 @@ build/
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/
 DerivedData/
+
+# Windows / .NET
+windows/bin/
+windows/obj/
+windows/publish/
+*.user
+*.suo

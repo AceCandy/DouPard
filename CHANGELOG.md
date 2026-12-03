@@ -2,6 +2,16 @@
 
 All notable changes to **DouPard (斗豹划词)** will be documented in this file.
 
+## [4.2.0] - 2026-12-03
+
+### Added
+- Added native **Windows 10/11 (x64)** desktop edition (`windows/`, C# .NET 8 + WPF + WebView2) with full feature parity:
+  - Global `WH_MOUSE_LL` selection monitor (no OS permission prompts required) and UI Automation + clipboard-safe `Ctrl+C` extractor.
+  - Non-activating floating toolbar (`WS_EX_NOACTIVATE`) with **直观 / 极简** appearance, top-4 skills + overflow menu, and per-app disable list.
+  - Dark native result popover with SSE streaming, pin toggle, replace/insert-below into target window, neural WebSocket TTS (`温柔桃子`), copy, regenerate, and multi-turn follow-up.
+  - Borderless Settings UI with drag-and-drop skill reordering, custom `{selection}` skill editor, native QR login, daily auto check-in, system tray icon, and Windows startup toggle.
+- Upgraded GitHub Actions workflow to build and publish both `DouPard-macos-arm64.zip` and `DouPard-windows-x64.zip` (with `.sha256` checksums) on every tag release.
+
 ## [4.1.0] - 2026-12-02
 
 ### Added
