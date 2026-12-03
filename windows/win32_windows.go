@@ -20,29 +20,33 @@ var (
 	user32   = syscall.NewLazyDLL("user32.dll")
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
-	procSetWindowsHookExW            = user32.NewProc("SetWindowsHookExW")
-	procUnhookWindowsHookEx          = user32.NewProc("UnhookWindowsHookEx")
-	procCallNextHookEx               = user32.NewProc("CallNextHookEx")
-	procGetMessageW                  = user32.NewProc("GetMessageW")
-	procPostThreadMessageW           = user32.NewProc("PostThreadMessageW")
-	procGetForegroundWindow          = user32.NewProc("GetForegroundWindow")
-	procSetForegroundWindow          = user32.NewProc("SetForegroundWindow")
-	procWindowFromPoint              = user32.NewProc("WindowFromPoint")
-	procGetAncestor                  = user32.NewProc("GetAncestor")
-	procGetWindowThreadProcessId     = user32.NewProc("GetWindowThreadProcessId")
-	procGetDoubleClickTime           = user32.NewProc("GetDoubleClickTime")
-	procSendInput                    = user32.NewProc("SendInput")
-	procGetWindowLongPtrW            = user32.NewProc("GetWindowLongPtrW")
-	procSetWindowLongPtrW            = user32.NewProc("SetWindowLongPtrW")
-	procGetWindowRect                = user32.NewProc("GetWindowRect")
-	procGetSystemMetrics             = user32.NewProc("GetSystemMetrics")
-	procGetClipboardSequenceNumber   = user32.NewProc("GetClipboardSequenceNumber")
-	procGetAsyncKeyState             = user32.NewProc("GetAsyncKeyState")
-	procGetCurrentThreadId           = kernel32.NewProc("GetCurrentThreadId")
-	procGetModuleHandleW             = kernel32.NewProc("GetModuleHandleW")
-	procOpenProcess                  = kernel32.NewProc("OpenProcess")
-	procCloseHandle                  = kernel32.NewProc("CloseHandle")
-	procQueryFullProcessImageNameW   = kernel32.NewProc("QueryFullProcessImageNameW")
+	procSetWindowsHookExW          = user32.NewProc("SetWindowsHookExW")
+	procUnhookWindowsHookEx        = user32.NewProc("UnhookWindowsHookEx")
+	procCallNextHookEx             = user32.NewProc("CallNextHookEx")
+	procGetMessageW                = user32.NewProc("GetMessageW")
+	procPostThreadMessageW         = user32.NewProc("PostThreadMessageW")
+	procGetForegroundWindow        = user32.NewProc("GetForegroundWindow")
+	procSetForegroundWindow        = user32.NewProc("SetForegroundWindow")
+	procWindowFromPoint            = user32.NewProc("WindowFromPoint")
+	procGetAncestor                = user32.NewProc("GetAncestor")
+	procGetWindowThreadProcessId   = user32.NewProc("GetWindowThreadProcessId")
+	procGetDoubleClickTime         = user32.NewProc("GetDoubleClickTime")
+	procSendInput                  = user32.NewProc("SendInput")
+	procGetWindowLongPtrW          = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtrW          = user32.NewProc("SetWindowLongPtrW")
+	procGetWindowRect              = user32.NewProc("GetWindowRect")
+	procMonitorFromWindow          = user32.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
+	procGetClassNameW              = user32.NewProc("GetClassNameW")
+	procGetCursorInfo              = user32.NewProc("GetCursorInfo")
+	procLoadCursorW                = user32.NewProc("LoadCursorW")
+	procGetClipboardSequenceNumber = user32.NewProc("GetClipboardSequenceNumber")
+	procGetAsyncKeyState           = user32.NewProc("GetAsyncKeyState")
+	procGetCurrentThreadId         = kernel32.NewProc("GetCurrentThreadId")
+	procGetModuleHandleW           = kernel32.NewProc("GetModuleHandleW")
+	procOpenProcess                = kernel32.NewProc("OpenProcess")
+	procCloseHandle                = kernel32.NewProc("CloseHandle")
+	procQueryFullProcessImageNameW = kernel32.NewProc("QueryFullProcessImageNameW")
 )
 
 const (
@@ -57,11 +61,21 @@ const (
 	wsCaption      = 0x00C00000
 	wsExTopmost    = 0x00000008
 	wsExToolWindow = 0x00000080
+	wsExLayered    = 0x00080000
 	wsExNoActivate = 0x08000000
 	gaRoot         = 2
 
-	smCxScreen = 0
-	smCyScreen = 1
+	monitorDefaultToNearest = 2
+
+	// Standard Windows cursor IDs
+	idcCross    = 32515
+	idcSizeNWSE = 32642
+	idcSizeNESW = 32643
+	idcSizeWE   = 32644
+	idcSizeNS   = 32645
+	idcSizeAll  = 32646
+	idcNo       = 32648
+	idcHand     = 32649
 
 	inputKeyboard = 1
 	keyEventKeyUp = 0x0002
@@ -77,29 +91,52 @@ const (
 	processQueryLimitedInformation = 0x1000
 )
 
-// 内置截图工具、录屏与系统浮层进程忽略名单，彻底杜绝划词钩子与截图工具冲突。
+// 内置截图/录屏/系统浮层进程忽略名单，彻底杜绝划词与截图选区编辑冲突。
 var builtInIgnoredProcesses = map[string]bool{
-	"screenclippinghost":   true,
-	"snippingtool":         true,
-	"snipaste":             true,
-	"pixpin":               true,
-	"sharex":               true,
-	"flameshot":            true,
-	"fscapture":            true,
-	"picpick":              true,
-	"lightshot":            true,
-	"greenshot":            true,
-	"screentogif":          true,
-	"xnip":                 true,
-	"qqscreenshot":         true,
-	"captura":              true,
-	"obs64":                true,
-	"shellexperiencehost":  true,
+	"screenclippinghost":      true,
+	"snippingtool":            true,
+	"snipaste":                true,
+	"msnip":                   true,
+	"pixpin":                  true,
+	"sharex":                  true,
+	"flameshot":               true,
+	"fscapture":               true,
+	"picpick":                 true,
+	"lightshot":               true,
+	"greenshot":               true,
+	"screentogif":             true,
+	"xnip":                    true,
+	"qqscreenshot":            true,
+	"captura":                 true,
+	"obs64":                   true,
+	"shellexperiencehost":     true,
 	"startmenuexperiencehost": true,
-	"searchhost":           true,
-	"lockapp":              true,
-	"dwm":                  true,
-	"taskmgr":              true,
+	"searchhost":              true,
+	"lockapp":                 true,
+	"dwm":                     true,
+	"taskmgr":                 true,
+}
+
+var nonTextCursorsOnce sync.Once
+var nonTextCursors map[uintptr]bool
+
+func isNonTextWinCursor() bool {
+	nonTextCursorsOnce.Do(func() {
+		nonTextCursors = make(map[uintptr]bool)
+		for _, id := range []uintptr{idcCross, idcSizeNWSE, idcSizeNESW, idcSizeWE, idcSizeNS, idcSizeAll, idcNo, idcHand} {
+			h, _, _ := procLoadCursorW.Call(0, id)
+			if h != 0 {
+				nonTextCursors[h] = true
+			}
+		}
+	})
+	var ci cursorInfo
+	ci.CbSize = uint32(unsafe.Sizeof(ci))
+	r, _, _ := procGetCursorInfo.Call(uintptr(unsafe.Pointer(&ci)))
+	if r == 0 || ci.HCursor == 0 {
+		return false
+	}
+	return nonTextCursors[ci.HCursor]
 }
 
 type winPoint struct {
@@ -112,6 +149,20 @@ type winRect struct {
 	Top    int32
 	Right  int32
 	Bottom int32
+}
+
+type monitorInfo struct {
+	CbSize    uint32
+	RcMonitor winRect
+	RcWork    winRect
+	DwFlags   uint32
+}
+
+type cursorInfo struct {
+	CbSize      uint32
+	Flags       uint32
+	HCursor     uintptr
+	PtScreenPos winPoint
 }
 
 type msllHookStruct struct {
@@ -248,30 +299,67 @@ func rootWindowAt(pt winPoint) uintptr {
 	return hwnd
 }
 
-// isFullscreenOverlay 检测无边框置顶全屏遮罩窗（绝大多数截图工具如 Snipaste / PixPin / 微信截图 / Win+Shift+S 均使用此类覆盖层）。
-func isFullscreenOverlay(hwnd uintptr) bool {
+func getWindowClassName(hwnd uintptr) string {
+	if hwnd == 0 {
+		return ""
+	}
+	buf := make([]uint16, 128)
+	n, _, _ := procGetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if n == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:n])
+}
+
+// isScreenshotOverlayWindow 多显示器 + 高 DPI 兼容检测无边框全屏截图遮罩/工具栏（Snipaste / PixPin / 微信截图 / QQ截图 / Win+Shift+S 等）。
+func isScreenshotOverlayWindow(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false
 	}
-	ex, _, _ := procGetWindowLongPtrW.Call(hwnd, gwlExStyle)
-	if (ex & wsExTopmost) == 0 {
-		return false
+
+	clsLower := strings.ToLower(getWindowClassName(hwnd))
+	for _, kw := range []string{"snip", "screenshot", "screenclip", "pixpin", "capture", "mask", "overlay"} {
+		if strings.Contains(clsLower, kw) {
+			return true
+		}
 	}
+
 	style, _, _ := procGetWindowLongPtrW.Call(hwnd, gwlStyle)
-	// 普通有标题栏的置顶应用不算截图遮罩
+	ex, _, _ := procGetWindowLongPtrW.Call(hwnd, gwlExStyle)
+
+	// 普通带标题栏的主窗口不是截图遮罩
 	if (style & wsCaption) == wsCaption {
 		return false
 	}
-	var rc winRect
-	r, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
-	if r == 0 {
+
+	// 置顶工具窗口（截图浮条/标注栏）直接跳过
+	if (ex&wsExTopmost) != 0 && (ex&wsExToolWindow) != 0 {
+		return true
+	}
+
+	// 无标题栏的大面积弹窗/置顶/分层遮罩（按其所在真实显示器尺寸比对，兼容多屏和缩放）
+	if (ex&wsExTopmost) == 0 && (style&wsPopup) == 0 && (ex&wsExLayered) == 0 {
 		return false
 	}
-	sw, _, _ := procGetSystemMetrics.Call(smCxScreen)
-	sh, _, _ := procGetSystemMetrics.Call(smCyScreen)
+
+	var rc winRect
+	if r, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc))); r == 0 {
+		return false
+	}
+	hMon, _, _ := procMonitorFromWindow.Call(hwnd, monitorDefaultToNearest)
+	if hMon == 0 {
+		return false
+	}
+	var mi monitorInfo
+	mi.CbSize = uint32(unsafe.Sizeof(mi))
+	if r, _, _ := procGetMonitorInfoW.Call(hMon, uintptr(unsafe.Pointer(&mi))); r == 0 {
+		return false
+	}
+	monW := int(mi.RcMonitor.Right - mi.RcMonitor.Left)
+	monH := int(mi.RcMonitor.Bottom - mi.RcMonitor.Top)
 	w := int(rc.Right - rc.Left)
 	h := int(rc.Bottom - rc.Top)
-	return sw > 0 && sh > 0 && w >= int(sw)*90/100 && h >= int(sh)*90/100
+	return monW > 0 && monH > 0 && w >= monW*85/100 && h >= monH*85/100
 }
 
 func isIgnoredTargetWindow(hwnd uintptr, ownPID uint32) bool {
@@ -286,10 +374,12 @@ func isIgnoredTargetWindow(hwnd uintptr, ownPID uint32) bool {
 	if builtInIgnoredProcesses[lower] {
 		return true
 	}
-	if strings.Contains(lower, "snip") || strings.Contains(lower, "screenshot") || strings.Contains(lower, "pixpin") {
-		return true
+	for _, kw := range []string{"snip", "shot", "pixpin", "capture", "xnip"} {
+		if strings.Contains(lower, kw) {
+			return true
+		}
 	}
-	if isFullscreenOverlay(hwnd) {
+	if isScreenshotOverlayWindow(hwnd) {
 		return true
 	}
 	return false
@@ -311,7 +401,7 @@ func lowLevelMouseProc(nCode int, wParam uintptr, lParam uintptr) uintptr {
 		case wmLButtonDown:
 			hwndAtDown := rootWindowAt(pt)
 			fgAtDown, _, _ := procGetForegroundWindow.Call()
-			if isModifierHeld() || isIgnoredTargetWindow(hwndAtDown, m.ownPID) || isIgnoredTargetWindow(fgAtDown, m.ownPID) {
+			if isModifierHeld() || isNonTextWinCursor() || isIgnoredTargetWindow(hwndAtDown, m.ownPID) || isIgnoredTargetWindow(fgAtDown, m.ownPID) {
 				m.isDragging = false
 				m.downIgnored = true
 			} else {
@@ -324,10 +414,9 @@ func lowLevelMouseProc(nCode int, wParam uintptr, lParam uintptr) uintptr {
 		case wmLButtonUp:
 			if m.isDragging && !m.downIgnored {
 				m.isDragging = false
-				if isModifierHeld() {
+				if isModifierHeld() || isNonTextWinCursor() {
 					break
 				}
-				// 检查松开鼠标时命中的窗口，避免松手落在截图遮罩/自身窗口上
 				hwndAtUp := rootWindowAt(pt)
 				if isIgnoredTargetWindow(hwndAtUp, m.ownPID) {
 					break
@@ -370,8 +459,12 @@ func lowLevelMouseProc(nCode int, wParam uintptr, lParam uintptr) uintptr {
 						if m.OnSelection != nil {
 							go func() {
 								time.Sleep(85 * time.Millisecond)
-								// 若拖选期间或松手瞬间剪贴板已被其他工具（如截图软件）写入，立即跳过，绝不干扰！
-								if getClipboardSeq() != ev.ClipSeqDown {
+								// 若拖选期间剪贴板已变或光标处于非文本形态/截图遮罩出现，立即放弃
+								if getClipboardSeq() != ev.ClipSeqDown || isNonTextWinCursor() {
+									return
+								}
+								curFg, _, _ := procGetForegroundWindow.Call()
+								if isIgnoredTargetWindow(curFg, m.ownPID) {
 									return
 								}
 								m.OnSelection(ev)
@@ -457,12 +550,8 @@ func sendSingleKey(vk uint16) {
 	)
 }
 
-// ExtractSelectedText 使用 GetClipboardSequenceNumber 无损检测模拟 Ctrl+C：
-// 1) 不再写入 sentinel 占位文本，也不会清空剪贴板，彻底保护截图图片/文件等剪贴板数据；
-// 2) 若 Ctrl+C 未产生新选区，原剪贴板纹丝不动；
-// 3) 若产生新选区且未勾选「自动复制」，通过 transfer.Data 完整恢复原先的剪贴板（含图片与文本）。
+// ExtractSelectedText 使用 GetClipboardSequenceNumber 无损检测模拟 Ctrl+C，完整保留截图图片等所有剪贴板格式。
 func ExtractSelectedText(keepInClipboard bool) string {
-	// 备份原剪贴板多格式数据（支持图片/HTML/纯文本），使用 Snapshot 保留真实字节
 	prevData, readErr := mygo.Clipboard.Read()
 	hasPrev := readErr == nil && len(prevData.Items()) > 0
 	if hasPrev {
@@ -472,7 +561,6 @@ func ExtractSelectedText(keepInClipboard bool) string {
 
 	sendCtrlKey(vkC)
 
-	// 最长等待 120ms，每 20ms 检查序列号是否变化
 	changed := false
 	for i := 0; i < 6; i++ {
 		time.Sleep(20 * time.Millisecond)

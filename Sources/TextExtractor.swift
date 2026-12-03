@@ -76,11 +76,24 @@ enum TextExtractor {
         return nil
     }
 
-    // MARK: - Tier 2: 安全模拟 Cmd+C
+    // MARK: - Tier 2: 无损多格式备份模拟 Cmd+C（保留剪贴板中的截图图片/富文本等所有类型）
     private static func readViaSimulatedCopy(keepInClipboard: Bool) async -> String? {
         let pb = NSPasteboard.general
         let prevCount = pb.changeCount
-        let prevString = pb.string(forType: .string)
+
+        // 备份所有剪贴板条目及原始二进制数据（避免覆盖用户刚截好的图片）
+        var savedItems: [[(NSPasteboard.PasteboardType, Data)]] = []
+        if !keepInClipboard, let items = pb.pasteboardItems {
+            for item in items {
+                var reps: [(NSPasteboard.PasteboardType, Data)] = []
+                for t in item.types {
+                    if let d = item.data(forType: t) {
+                        reps.append((t, d))
+                    }
+                }
+                if !reps.isEmpty { savedItems.append(reps) }
+            }
+        }
 
         // 发送 Cmd+C（keyCode 8 = 'c'）
         guard let src = CGEventSource(stateID: .combinedSessionState),
@@ -102,10 +115,17 @@ enum TextExtractor {
         guard pb.changeCount != prevCount else { return nil }
         let copied = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // 若用户未开启「自动保留剪贴板」，则恢复原先的文本剪贴板
-        if !keepInClipboard, let prev = prevString {
+        // 若用户未开启「自动保留剪贴板」，则完整恢复原先的多格式剪贴板（含图片/文本/文件）
+        if !keepInClipboard && !savedItems.isEmpty {
             pb.clearContents()
-            pb.setString(prev, forType: .string)
+            let restored = savedItems.map { reps -> NSPasteboardItem in
+                let item = NSPasteboardItem()
+                for (t, d) in reps {
+                    item.setData(d, forType: t)
+                }
+                return item
+            }
+            pb.writeObjects(restored)
         }
 
         return (copied?.isEmpty == false) ? copied : nil

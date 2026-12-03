@@ -2,6 +2,13 @@
 
 All notable changes to **DouPard (斗豹划词)** will be documented in this file.
 
+## [4.2.4] - 2026-12-03
+
+### Fixed
+- **Deep screenshot & annotation compatibility fix (macOS & Windows)**:
+  - **macOS**: Added `AXUIElementCopyElementAtPosition` click-target PID check (catches non-activating floating screenshot panels like **MSnip** `top.xy.msnip` and WeChat screenshot overlays even when `frontmostApplication` hasn't changed), active high-layer (`layer >= 18`) overlay detection via `CGWindowListCopyWindowInfo`, non-text system cursor suppression (`crosshair` / resize / hand), and lossless multi-type `NSPasteboardItem` backup/restore so screenshot images on the clipboard are never touched.
+  - **Windows**: Upgraded overlay detection to multi-monitor + high-DPI `MonitorFromWindow` / `GetMonitorInfoW`, added window class name filtering (`snip`/`screenshot`/`overlay`/`mask`), and added `GetCursorInfo` suppression for crosshair, move (`IDC_SIZEALL`), resize (`IDC_SIZE*`), and hand cursors so resizing or annotating a screenshot selection is never interrupted by `Ctrl+C`.
+
 ## [4.2.3] - 2026-12-03
 
 ### Fixed
